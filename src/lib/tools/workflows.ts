@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { KnockTool } from "../knock-tool.js";
 
+import { workflowIdempotencyKeySchema } from "./shared.js";
 import {
   serializeFullWorkflowResponse,
   serializeWorkflowResponse,
@@ -77,6 +78,7 @@ const triggerWorkflow = KnockTool({
   Returns the workflow run ID, which can be used to lookup messages produced by the workflow.
   `,
   parameters: z.object({
+    idempotencyKey: workflowIdempotencyKeySchema,
     environment: z
       .string()
       .optional()
@@ -104,11 +106,18 @@ const triggerWorkflow = KnockTool({
   execute: (knockClient, config) => async (params) => {
     const publicClient = await knockClient.publicApi(params.environment);
 
-    const result = await publicClient.workflows.trigger(params.workflowKey, {
-      recipients: params.recipients ?? [config.userId] ?? [],
-      data: params.data,
-      tenant: params.tenant ?? config.tenantId,
-    });
+    const result = await publicClient.workflows.trigger(
+      params.workflowKey,
+      {
+        recipients: params.recipients ?? [config.userId] ?? [],
+        data: params.data,
+        tenant: params.tenant ?? config.tenantId,
+      },
+      // Use the header explicitly: older supported SDKs ignore idempotencyKey.
+      params.idempotencyKey
+        ? { headers: { "Idempotency-Key": params.idempotencyKey } }
+        : undefined
+    );
 
     return result.workflow_run_id;
   },
