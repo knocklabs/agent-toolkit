@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+const workflowIdempotencyKeySchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .optional()
+  .describe(
+    "An optional unique key for this notification operation. Save it before the first call and reuse it with identical parameters on retries, including after a restart. Knock caches successful responses for 24 hours by default; use a new key for a new notification."
+  );
+
 const recipientSchema = z
   .union([
     z.string().describe("A user ID (string)."),
@@ -65,4 +74,4 @@ const conditionSchema = z
   })
   .describe("(object): A condition.");
 
-export { conditionSchema, recipientSchema };
+export { conditionSchema, recipientSchema, workflowIdempotencyKeySchema };

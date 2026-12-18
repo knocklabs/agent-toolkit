@@ -6,7 +6,7 @@ import { Config } from "../../types.js";
 import { KnockClient } from "../knock-client.js";
 import { KnockTool } from "../knock-tool.js";
 
-import { recipientSchema } from "./shared.js";
+import { recipientSchema, workflowIdempotencyKeySchema } from "./shared.js";
 
 /**
  * Converts a workflow into a tool that can be used to trigger the workflow.
@@ -25,6 +25,7 @@ function workflowAsTool(workflow: Workflow) {
     
     Returns the workflow run ID, which can be used to lookup messages produced by the workflow.`,
     parameters: z.object({
+      idempotencyKey: workflowIdempotencyKeySchema,
       environment: z.string().optional(),
       actor: recipientSchema
         .optional()
@@ -53,12 +54,19 @@ function workflowAsTool(workflow: Workflow) {
     execute: (knockClient, config) => async (params) => {
       const publicClient = await knockClient.publicApi(params.environment);
 
-      const result = await publicClient.workflows.trigger(workflow.key, {
-        recipients: params.recipients ?? [config.userId],
-        actor: params.actor,
-        data: params.data,
-        tenant: params.tenant ?? config.tenantId,
-      });
+      const result = await publicClient.workflows.trigger(
+        workflow.key,
+        {
+          recipients: params.recipients ?? [config.userId],
+          actor: params.actor,
+          data: params.data,
+          tenant: params.tenant ?? config.tenantId,
+        },
+        // Use the header explicitly: older supported SDKs ignore idempotencyKey.
+        params.idempotencyKey
+          ? { headers: { "Idempotency-Key": params.idempotencyKey } }
+          : undefined
+      );
 
       return result.workflow_run_id;
     },

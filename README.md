@@ -8,6 +8,7 @@
 - [Available tools](#available-tools)
 - [Context](#context)
 - [Usage](#usage)
+  - [Retrying workflow triggers](#retrying-workflow-triggers)
   - [Model Context Protocol (MCP)](#model-context-protocol-mcp)
   - [AI SDK](#ai-sdk)
   - [OpenAI](#openai)
@@ -49,6 +50,39 @@ It's possible to pass additional context to the configuration of each library to
 - `tenantId`: The ID of the current tenant. When set, will be the default passed to any tool that accepts the tenant.
 
 ## Usage
+
+### Retrying workflow triggers
+
+`trigger_workflow` and the generated workflow tools accept an optional
+`idempotencyKey`. The toolkit forwards it as Knock's `Idempotency-Key` request
+header. For example:
+
+```json
+{
+  "workflowKey": "order-confirmation",
+  "recipients": ["user_123"],
+  "data": { "orderId": "order_456" },
+  "idempotencyKey": "order-confirmation:user_123:order_456"
+}
+```
+
+The calling application must save the key and the original operation parameters
+before sending, and recover the same values after a crash or lost response. Keep
+the environment, recipients, data, actor, and tenant unchanged on retries,
+including any defaults supplied by configuration. Use a different key for a new
+notification, even if its contents are identical. Generated workflow tools take
+the same key but do not need `workflowKey`.
+
+Keys must contain 1–255 characters. Under
+[Knock's idempotency contract](https://docs.knock.app/api-reference/overview/idempotent-requests),
+successful responses are cached for 24 hours by default; repeating an identical
+request with the same key within that window returns the original response.
+Changed parameters under the same key are rejected. Failed responses are not
+cached. After the window expires, the key no longer guarantees duplicate
+prevention. A timeout alone does not establish that the workflow failed.
+
+This option does not add a durable client store or a read-only outcome lookup.
+Calls without a key retain their existing behavior.
 
 ### Model Context Protocol (MCP)
 
