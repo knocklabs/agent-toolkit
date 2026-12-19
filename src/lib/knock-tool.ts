@@ -47,6 +47,15 @@ export interface KnockTool extends Omit<KnockToolDefinition, "execute"> {
   ) => (input: any) => Promise<unknown>;
 }
 
+// A successful tool can also return { message, error }. Tag only caught failures
+// without changing the fields seen by other adapters.
+const toolFailure = Symbol.for("@knocklabs/agent-toolkit/toolFailure");
+
+export const isToolFailure = (
+  value: unknown
+): value is { message: string; error: unknown } =>
+  typeof value === "object" && value !== null && toolFailure in value;
+
 const trimLines = (text: string) =>
   text
     .split("\n")
@@ -93,18 +102,13 @@ export const KnockTool = (
         } catch (error: unknown) {
           console.error(error);
 
-          if (error instanceof Error) {
-            return {
-              message: `An error occurred with the call to the Knock API: ${error.message}`,
-              error,
-            };
-          }
-
-          return {
-            message:
-              "An unknown error occurred with the call to the Knock API.",
-            error,
-          };
+          const message =
+            error instanceof Error
+              ? `An error occurred with the call to the Knock API: ${error.message}`
+              : "An unknown error occurred with the call to the Knock API.";
+          return Object.defineProperty({ message, error }, toolFailure, {
+            value: true,
+          });
         }
       },
   };
